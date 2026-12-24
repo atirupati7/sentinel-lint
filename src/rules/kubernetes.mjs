@@ -326,13 +326,12 @@ export const runAsRootUserRule = defineRule({
     return scanPodSpecBooleans(ctx, {
       value: (key, raw) => {
         const value = raw.replace(/^(?:(?:&\S+|!!bool|!!int)\s+)+/, '');
-        return (key === 'runAsUser' && /^(?:0+|0x0+|0o0+|0b0+|\+0+)$/.test(value))
+        return (key === 'runAsUser' && /^[-+]?0(?:[0_]*(?:\.0+)?|[xob][0_]*0)$/.test(value))
           || (key === 'runAsNonRoot' && /^false$/i.test(value));
       },
       path: (spec, path, kind) => ESCALATION_KINDS.has(kind) && (
         path === `${spec}.securityContext` || [...CONTAINER_KEYS].some(
-          (container) => path === `${spec}.${container}.securityContext`
-            || path === `${spec}.${container}.[].securityContext`,
+          (container) => path === `${spec}.${container}.[].securityContext`,
         )
       ),
     }, (key) => `This securityContext sets ${key}: ${key === 'runAsUser' ? '0' : 'false'}, allowing root execution. Set runAsNonRoot: true and use a nonzero runAsUser.`);

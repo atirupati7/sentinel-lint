@@ -480,3 +480,27 @@ test('k8s/host-network-enabled ignores an unnamed nested flow mapping', async (t
 test('k8s/allow-privilege-escalation ignores unsupported ReplicaSets', async (t) => {
   assert.deepEqual(await escalationFindings(t, 'kind: ReplicaSet\nspec:\n  template:\n    spec:\n      containers:\n      - name: app\n        securityContext: {allowPrivilegeEscalation: true}\n'), []);
 });
+
+
+test('k8s/run-as-root-user detects bare numeric zero spellings', async (t) => {
+  for (const value of ['0', '+0', '-0', '00', '0.0', '-0.00', '0_0', '0x0', '0x0_0', '0o0', '0b0', '+0b0_0', '&root !!int 0x0_0']) {
+    const text = `kind: Pod\nspec:\n  securityContext:\n    runAsUser: ${value}\n`;
+    assert.equal((await rootFindings(t, text)).length, 1, value);
+  }
+  for (const value of ['10', '1_0', '0.5', '0x1', '0o1', '0b1', '0x', '0x_', '"0"', "'0'", '!!str 0', '!!int "0"', '*root']) {
+    const text = `kind: Pod\nspec:\n  securityContext:\n    runAsUser: ${value}\n`;
+    assert.deepEqual(await rootFindings(t, text), [], value);
+  }
+});
+
+test('k8s/run-as-root-user ignores unsupported ReplicaSets', async (t) => {
+  assert.deepEqual(await rootFindings(t, 'kind: ReplicaSet\nspec:\n  template:\n    spec:\n      securityContext: {runAsUser: 0}\n      containers:\n      - securityContext: {runAsUser: 0}\n'), []);
+});
+
+test('k8s/run-as-root-user requires container list items', async (t) => {
+  for (const name of ['containers', 'initContainers', 'ephemeralContainers']) {
+    assert.deepEqual(await rootFindings(t, `kind: Pod\nspec:\n  ${name}:\n    securityContext:\n      runAsUser: 0\n`), []);
+    assert.deepEqual(await rootFindings(t, `kind: Pod\nspec: {${name}: {securityContext: {runAsUser: 0}}}\n`), []);
+    assert.equal((await rootFindings(t, `kind: Pod\nspec:\n  ${name}:\n  - securityContext:\n      runAsUser: 0\n`)).length, 1);
+  }
+});
